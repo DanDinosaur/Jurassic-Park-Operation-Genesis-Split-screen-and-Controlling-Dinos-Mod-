@@ -2,7 +2,9 @@
 
 **2-player split-screen co-op on one PC for Jurassic Park: Operation Genesis (PC, 2003), and take control of any dinosaur to walk, fight, roar, eat and sleep. Play with Xbox controllers, keyboards + mice, or one of each.**
 
-## ⬇️ [Download the latest release](https://github.com/DanDinosaur/jurassic-park-operation-genesis-split-screen-and-controlling-dinos-mod-/releases/latest) → `JPOG_Coop_v4.zip`
+## ⬇️ [Download the latest release](https://github.com/DanDinosaur/jurassic-park-operation-genesis-split-screen-and-controlling-dinos-mod-/releases/latest) → `LATEST RELEASE IS V5 CHECK RELEASES`
+
+https://github.com/DanDinosaur/Jurassic-Park-Operation-Genesis-Split-screen-and-Controlling-Dinos-Mod-/releases/tag/v5
 
 ### Quick start
 1. **You need your own copy of Jurassic Park: Operation Genesis for PC.** No game files are included in this mod.
