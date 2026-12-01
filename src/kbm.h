@@ -31,8 +31,10 @@ namespace kbm {
     bool FillPad2(bool* down, float& lx, float& ly, float& rx, float& ry, float& lt, float& rt);
     // Is virtual key vk held on player p's keyboard? (riding keys). Player 1 = every keyboard that is not player 2's.
     bool KeyDown(int player, int vk);
+    // DirectInput scancode state (before masking) so F8 works even if DirectInput holds the keyboard exclusively.
+    bool DiKeyDown(int dik);
 
-    void Tick();   // mod thread ~120 Hz: F8 / Shift+F8 before capture, hints
+    void Tick();   // mod thread ~120 Hz: F7 / Shift+F7 before capture, hints
 
     // JPOG73 (owner: "player 2's OWN mouse pointer" + "player 1's PC HUD buttons in player 2's half"): player 2 on keyboard +
     // mouse gets a pointer in their half (0..1 of the half, y down) and a button row (Build / Manager / Dinosaurs / Actions /

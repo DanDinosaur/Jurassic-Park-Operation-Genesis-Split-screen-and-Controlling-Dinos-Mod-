@@ -14,9 +14,18 @@ namespace {
     volatile LONG g_faults = 0;
     void __fastcall Hook(void* self, void* edx) {
         alignas(16) uint8_t fpu[108];
+#ifdef _MSC_VER
+        __asm { fnsave fpu }
+        __asm { frstor fpu }
+#else
         __asm__ __volatile__("fnsave %0\n\tfrstor %0" : "+m"(fpu));   // keep a copy of the x87 state, unchanged
+#endif
         if (GUARDED("particle update (0x6C9170)", { g_orig(self, edx); })) return;
+#ifdef _MSC_VER
+        __asm { frstor fpu }
+#else
         __asm__ __volatile__("frstor %0" : : "m"(fpu));                // a fault left values on the x87 stack
+#endif
         const LONG n = InterlockedIncrement(&g_faults);
         if (n <= 5 || (n % 500) == 0) LOG("partguard: particle emitter %p faulted (%ld times) - that frame skipped instead of a crash (twister debris off the map?)", self, n);
     }

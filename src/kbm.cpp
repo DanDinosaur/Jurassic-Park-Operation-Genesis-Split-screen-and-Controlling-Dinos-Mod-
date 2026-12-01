@@ -2,6 +2,12 @@
 // "controller <-> keyboard + mouse" switch. See kbm.h for the idea. All settings: jpogmod.ini [pc2].
 #include <windows.h>
 #include <cstdint>
+#ifdef _MSC_VER
+#include <intrin.h>
+#define MOD_RETADDR() _ReturnAddress()
+#else
+#define MOD_RETADDR() __builtin_return_address(0)
+#endif
 #include <cstring>
 #include <cstdio>
 #include <cstdarg>
@@ -45,7 +51,7 @@ namespace {
     }
     struct Settings {
         bool enabled = true, kbMask = true, mouseMask = true, padCombo = true, watchdog = true, mousePans = true, zoomInvert = false;
-        int  toggleVk = VK_F8;
+        int  toggleVk = VK_F7;
         int  virtualCursor = 2;   // JPOG71: 0 off, 1 on, 2 auto (on if the game reads the Windows cursor)
         float mouseSpeed = 1.0f;
         bool  pointer = true, hudButtons = true;   // JPOG73 [pc2] pointer / hud_buttons
@@ -64,8 +70,9 @@ namespace {
         S.watchdog  = IniI(L"watchdog", 1) != 0;
         S.mousePans = IniI(L"mouse_pans", 1) != 0;
         S.zoomInvert= IniI(L"zoom_invert", 0) != 0;
-        char t[32]; IniS(L"toggle_key", t, sizeof t, "F8");
+        char t[32]; IniS(L"toggle_key", t, sizeof t, "F7");
         if ((t[0] == 'F' || t[0] == 'f') && atoi(t + 1) >= 1 && atoi(t + 1) <= 12) S.toggleVk = VK_F1 + atoi(t + 1) - 1;
+        if (S.toggleVk == VK_F8) S.toggleVk = VK_F7;   // JPOG84: F8 now toggles split-screen <-> normal full screen
         char ms[32]; IniS(L"mouse_speed", ms, sizeof ms, "1.0"); S.mouseSpeed = (float)atof(ms); if (S.mouseSpeed < 0.1f) S.mouseSpeed = 0.1f;
         S.pointer    = IniI(L"pointer", 1) != 0;
         S.hudButtons = IniI(L"hud_buttons", 1) != 0;
@@ -90,9 +97,7 @@ namespace {
     volatile LONG g_bootPads = -1; DWORD g_bootT = 0;
     void MarkChanged(int p) { p &= 1; InterlockedExchange(&g_runSet[p], 1); InterlockedExchange(&g_modeChanged[p], 1); }
     int RawPadCount() {
-        int n = 0;
-        for (DWORD i = 0; i < 4; ++i) { XINPUT_STATE st{}; if (XInputGetState(i, &st) == ERROR_SUCCESS) ++n; }
-        return n;
+        return padslots::RawCount();   // JPOG85: Xbox + PlayStation / Switch / generic pads
     }
     HWND  g_wnd = nullptr;
     DWORD g_captureT0 = 0;
@@ -203,7 +208,7 @@ namespace {
 
     BOOL RegisterCore(PCRAWINPUTDEVICE d, UINT n, UINT cb, const void* ret);
     BOOL WINAPI Hook_Register(PCRAWINPUTDEVICE d, UINT n, UINT cb) {
-        return RegisterCore(d, n, cb, __builtin_return_address(0));
+        return RegisterCore(d, n, cb, MOD_RETADDR());
     }
     BOOL RegisterCore(PCRAWINPUTDEVICE d, UINT n, UINT cb, const void* ret) {
         InterlockedIncrement(&g_regCalls);
@@ -241,7 +246,7 @@ namespace {
     UINT ServeFwd(Fwd* f, UINT cmd, LPVOID data, PUINT size);
     UINT WINAPI Hook_GetData(HRAWINPUT h, UINT cmd, LPVOID data, PUINT size, UINT cbh) {
         if (Fwd* f = AsFwd(h)) return ServeFwd(f, cmd, data, size);
-        const void* ret = __builtin_return_address(0);
+        const void* ret = MOD_RETADDR();
         bool fresh; { Lock l; fresh = NewCaller(g_clData, ret); }
         if (fresh) { char mod[96]; ModName(ret, mod, sizeof mod); ELog("pc2: GetRawInputData called by %s (ret %p)", mod, ret); }
         return g_realData(h, cmd, data, size, cbh);
@@ -259,14 +264,14 @@ namespace {
         }
     }
     UINT WINAPI Hook_GetBuffer(PRAWINPUT d, PUINT size, UINT cbh) {
-        const void* ret = __builtin_return_address(0);
+        const void* ret = MOD_RETADDR();
         if (InterlockedIncrement(&g_bufCalls) <= 3) { char mod[96]; ModName(ret, mod, sizeof mod);
             ELog("pc2: GetRawInputBuffer called by %s (passed-on events are NOT seen this way)", mod); }
         return g_realBuf(d, size, cbh);
     }
     // win32u level: callers that skip user32 (calls coming FROM user32 are already handled above)
     BOOL WINAPI Hook_W32Reg(PCRAWINPUTDEVICE d, UINT n, UINT cb) {
-        const void* ret = __builtin_return_address(0);
+        const void* ret = MOD_RETADDR();
         if (InMod(ret, g_user32) || InMod(ret, g_self)) return g_w32Reg(d, n, cb);
         bool fresh; { Lock l; fresh = NewCaller(g_clW32, ret); }
         if (fresh) { char mod[96]; ModName(ret, mod, sizeof mod); ELog("pc2: NtUserRegisterRawInputDevices called DIRECTLY by %s - handled like user32's", mod); }
@@ -277,7 +282,7 @@ namespace {
         return g_w32Data(h, cmd, data, size, cbh);
     }
     UINT WINAPI Hook_W32Buf(PRAWINPUT d, PUINT size, UINT cbh) {
-        const void* ret = __builtin_return_address(0);
+        const void* ret = MOD_RETADDR();
         if (!InMod(ret, g_user32) && InterlockedIncrement(&g_bufCalls) <= 3) { char mod[96]; ModName(ret, mod, sizeof mod);
             ELog("pc2: NtUserGetRawInputBuffer called DIRECTLY by %s", mod); }
         return g_w32Buf(d, size, cbh);
@@ -295,8 +300,8 @@ namespace {
                  id == WH_KEYBOARD_LL ? " = LOW-LEVEL KEYBOARD" : id == WH_MOUSE_LL ? " = LOW-LEVEL MOUSE" : "", tid, mod);
         }
     }
-    HHOOK WINAPI Hook_HookA(int id, HOOKPROC p, HINSTANCE h, DWORD t) { LogHook(id, t, __builtin_return_address(0), 'A'); return g_realHookA(id, p, h, t); }
-    HHOOK WINAPI Hook_HookW(int id, HOOKPROC p, HINSTANCE h, DWORD t) { LogHook(id, t, __builtin_return_address(0), 'W'); return g_realHookW(id, p, h, t); }
+    HHOOK WINAPI Hook_HookA(int id, HOOKPROC p, HINSTANCE h, DWORD t) { LogHook(id, t, MOD_RETADDR(), 'A'); return g_realHookA(id, p, h, t); }
+    HHOOK WINAPI Hook_HookW(int id, HOOKPROC p, HINSTANCE h, DWORD t) { LogHook(id, t, MOD_RETADDR(), 'W'); return g_realHookW(id, p, h, t); }
 
     // ------------------------------------------------------------------ devices
     Dev* FindDev(HANDLE h, DWORD type) {
@@ -389,7 +394,7 @@ namespace {
         if (d && g_waitMouseUntil && (int)(now - g_waitMouseUntil) < 0 && (m.usButtonFlags & RI_MOUSE_LEFT_BUTTON_DOWN)) {
             g_waitMouseUntil = 0;
             SetP2Mouse(d);
-            Hint(L"Player 2: keyboard + mouse ready (F8 on your keyboard = back to the controller)", 5.0f);
+            Hint(L"Player 2: keyboard + mouse ready (F7 on your keyboard = back to the controller)", 5.0f);
             return false;
         }
         if (!h || h != g_p2Mouse) {               // player 1's mouse (or injected): the game gets it
@@ -549,13 +554,13 @@ namespace {
         if (!w) { LOG("pc2: hidden window failed (%lu) - two keyboards/mice off", GetLastError()); InterlockedExchange(&g_broken, 1); return 0; }
         g_wnd = w;
         SetTimer(w, 1, 500, nullptr);
-        LOG("pc2: ready (hidden raw input window %p). Player 2 joins with Shift+%s on their own keyboard.", w, "F8");
+        LOG("pc2: ready (hidden raw input window %p). Player 2 joins with Shift+%s on their own keyboard.", w, "F7");
         if (g_wantCapture && !g_runSet[0] && !g_runSet[1]) {
             const int pads = RawPadCount();
             InterlockedExchange(&g_bootPads, pads); g_bootT = GetTickCount();
             if (pads >= 2) {
                 InterlockedExchange(&g_wantCapture, 0);
-                LOG("pc2: start-up: %d controllers connected -> both players use controllers, saved keyboard + mouse NOT started (JPOG73; Shift+F8 still joins)", pads);
+                LOG("pc2: start-up: %d controllers connected -> both players use controllers, saved keyboard + mouse NOT started (JPOG73; Shift+F7 still joins)", pads);
             } else LOG("pc2: start-up: %d controller(s) connected -> saved player 2 keyboard + mouse starts", pads);
         }
         if (g_wantCapture) PostMessageW(w, WM_APP + 1, 0, 0);
@@ -755,7 +760,7 @@ namespace {
         return g_capturing && g_p2Mouse && (S.virtualCursor == 1 || (S.virtualCursor == 2 && g_cursorGame)) && GameFront();
     }
     BOOL WINAPI Hook_Gcp(LPPOINT pt) {
-        const void* ret = __builtin_return_address(0);
+        const void* ret = MOD_RETADDR();
         BOOL ok = g_realGcp(pt);
         if (!InMod(ret, g_self)) {
             bool fresh; { Lock l; fresh = NewCaller(g_clCur, ret); }
@@ -1042,6 +1047,10 @@ bool KeyDown(int p, int vk) {
     return g_vk[p][vk] || (g_vkT[p][vk] && GetTickCount() - g_vkT[p][vk] < 60);
 }
 
+bool DiKeyDown(int dik) {
+    return (dik >= 0 && dik < 256) ? g_diKey[dik] : false;
+}
+
 void Tick() {
     Load();
     if (!S.enabled) return;
@@ -1058,26 +1067,26 @@ void Tick() {
             LOG("pc2: keyboard + mouse player 1's click / Esc waited - player 2 has a window open");
         }
     }
-    // before the split runs: F8 (player 1) / Shift+F8 (player 2 joins) through the normal keyboard state
-    static bool s_prevF8 = false;
-    // JPOG71: also the game's own DirectInput keyboard state (rev b: Shift+F8 did nothing, no log line - an exclusive
+    // before the split runs: F7 (player 1) / Shift+F7 (player 2 joins) through the normal keyboard state
+    static bool s_prevToggle = false;
+    // JPOG71: also the game's own DirectInput keyboard state (rev b: Shift+F7 did nothing, no log line - an exclusive
     // DirectInput keyboard can keep keys from GetAsyncKeyState). DIK_F1..F10 = 0x3B..0x44, F11 0x57, F12 0x58.
     const int vkN = S.toggleVk - VK_F1 + 1;
     const int dik = vkN <= 10 ? 0x3A + vkN : vkN == 11 ? 0x57 : 0x58;
-    const bool f8 = !g_capturing && GameFront() && ((GetAsyncKeyState(S.toggleVk) & 0x8000) != 0 || g_diKey[dik]);
-    if (f8 && !s_prevF8) {
+    const bool tog = !g_capturing && GameFront() && ((GetAsyncKeyState(S.toggleVk) & 0x8000) != 0 || g_diKey[dik]);
+    if (tog && !s_prevToggle) {
         const bool shift = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0 || g_diKey[0x2A] || g_diKey[0x36];
-        LOG("pc2: %sF8 pressed (before the split; Windows %d, DirectInput %d)", shift ? "Shift+" : "", (GetAsyncKeyState(S.toggleVk) & 0x8000) != 0, (int)g_diKey[dik]);
+        LOG("pc2: %sF%d pressed (before the split; Windows %d, DirectInput %d)", shift ? "Shift+" : "", vkN, (GetAsyncKeyState(S.toggleVk) & 0x8000) != 0, (int)g_diKey[dik]);
         if (shift) {
             if (g_broken) Hint(L"Player 2 keyboard + mouse is not available on this PC (see jpogmod.log)", 4.0f);
             else {
-                StartCapture("Shift+F8");
+                StartCapture("Shift+F7");
                 { Lock l; g_waitKbUntil = GetTickCount() + 20000; }
-                Hint(L"Player 2: press F8 on YOUR keyboard (then click with your mouse)", 6.0f);
+                Hint(L"Player 2: press F7 on YOUR keyboard (then click with your mouse)", 6.0f);
             }
-        } else SetKbm(0, !IsKbm(0), "F8");
+        } else SetKbm(0, !IsKbm(0), "F7");
     }
-    s_prevF8 = f8;
+    s_prevToggle = tog;
     // mode changes: release held keys, hint, save
     for (int p = 0; p < 2; ++p) {
         if (!InterlockedExchange(&g_modeChanged[p], 0)) continue;
@@ -1089,19 +1098,19 @@ void Tick() {
             bool have; { Lock l; have = g_p2Kb || g_p2Mouse; }
             if (!have) {
                 { Lock l; g_waitKbUntil = GetTickCount() + 20000; }
-                Hint(L"Player 2: press F8 on YOUR keyboard (then click with your mouse)", 6.0f);
+                Hint(L"Player 2: press F7 on YOUR keyboard (then click with your mouse)", 6.0f);
                 continue;
             }
         }
-        Hint(p ? (on ? L"Player 2: keyboard + mouse (F8 = controller)" : L"Player 2: controller (F8 on your keyboard = keyboard + mouse)")
-               : (on ? L"Player 1: keyboard + mouse (F8 = controller)" : L"Player 1: controller (F8 = keyboard + mouse)"), 3.5f);
+        Hint(p ? (on ? L"Player 2: keyboard + mouse (F7 = controller)" : L"Player 2: controller (F7 on your keyboard = keyboard + mouse)")
+               : (on ? L"Player 1: keyboard + mouse (F7 = controller)" : L"Player 1: controller (F7 = keyboard + mouse)"), 3.5f);
         LOG("pc2: player %d now uses %s", p + 1, on ? "keyboard + mouse" : "the controller");
     }
     {   // mouse join timed out
         Lock l;
         if (g_waitMouseUntil && (int)(GetTickCount() - g_waitMouseUntil) >= 0) {
             g_waitMouseUntil = 0;
-            if (!g_p2Mouse) { wcsncpy_s(g_hint, L"Player 2: no mouse picked - press Shift+F8 on your keyboard to try again", _TRUNCATE); g_hintSecs = 4.0f; g_hintPending = 1; }
+            if (!g_p2Mouse) { wcsncpy_s(g_hint, L"Player 2: no mouse picked - press Shift+F7 on your keyboard to try again", _TRUNCATE); g_hintSecs = 4.0f; g_hintPending = 1; }
         }
         if (g_waitKbUntil && (int)(GetTickCount() - g_waitKbUntil) >= 0) g_waitKbUntil = 0;
     }

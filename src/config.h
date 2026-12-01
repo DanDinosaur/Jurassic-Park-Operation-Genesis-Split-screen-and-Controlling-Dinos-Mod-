@@ -10,6 +10,7 @@ struct Config {
     bool  padEnabled        = true;
     bool  padPlayer2        = false;
     bool  vibration         = true;
+    bool  genericPads       = true;   // JPOG85 [controller] generic_pads: PlayStation / Switch / generic USB pads via SDL3
     float rumbleStrength    = 1.0f;   // [controller] rumble_strength (multiplies the camera-shake amount)
     float deadzone          = 0.24f;
     float triggerThreshold  = 0.12f;

@@ -32,8 +32,13 @@ namespace virtualpad {
 //   Player 1 = first connected slot, Player 2 = the next one.
 //   If Player 1's pad disappears and another pad is (or becomes) connected, that pad is Player 1
 //   immediately - same mapping, no remap, no second player.
+struct _XINPUT_STATE;
 namespace padslots {
-    void Update();            // scan slots 0-3 (cheap: empty slots re-checked every 500 ms); thread-safe
+    constexpr int kSlots = 8;  // JPOG85: 0..3 = XInput, 4..7 = PlayStation / Switch / generic USB pads (SDL3, sdl_pad.cpp)
+    bool ReadSlot(int slot, _XINPUT_STATE* st);              // any slot, XInput layout
+    void RumbleSlot(int slot, unsigned short low, unsigned short high);
+    int  RawCount();          // controllers connected right now, all kinds (no player assignment)
+    void Update();            // scan slots 0-7 (cheap: empty slots re-checked every 500 ms); thread-safe
     int  SlotOf(int player);  // XInput slot for player 0/1, -1 = none
     unsigned Since(int player); // GetTickCount() when that player's pad was (re)assigned, 0 = none
     int  ConnectedCount();    // JPOG71: controllers connected right now (any slot)

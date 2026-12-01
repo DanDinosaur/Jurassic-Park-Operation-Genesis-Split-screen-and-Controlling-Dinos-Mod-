@@ -66,6 +66,7 @@ const Config& Load() {
     g_cfg.padEnabled       = GetI(ini, "controller", "enabled", 1) != 0;
     g_cfg.padPlayer2       = GetI(ini, "controller", "player2", 0) != 0;
     g_cfg.vibration        = GetI(ini, "controller", "vibration", 1) != 0;
+    g_cfg.genericPads      = GetI(ini, "controller", "generic_pads", 1) != 0;
     g_cfg.rumbleStrength   = GetF(ini, "controller", "rumble_strength", 1.0f);
     g_cfg.deadzone         = GetF(ini, "controller", "deadzone", 0.24f);
     g_cfg.triggerThreshold = GetF(ini, "controller", "trigger_threshold", 0.12f);

@@ -1,0 +1,74 @@
+== init ==
+  [log] pads: generic controllers - 873 built-in SDL_GameControllerDB mappings added (plus SDL's own)
+  [log] pads: generic controllers on (SDL 3.4.0: DirectInput + HIDAPI - PlayStation, Switch, 8BitDo, generic USB pads)
+
+== 1. layout coverage for PS2/PS3-style knock-off USB pads (Windows) ==
+  ok  0e8f:0003 GreenAsia 'PS3/PC wired gamepad' (very common TEEM-type clone) 
+       DB name: PS3 Controller
+  ok  0e8f:310d GreenAsia PS3 clone (newer)                                
+       DB name: Gamepad 3 Turbo
+  ok  0810:0001 'Twin USB Joystick' PS1/PS2 adapter                        
+       DB name: PS1 Controller
+  ok  0810:0003 'Twin USB' PS2 adapter / PS2-style pad                     
+       DB name: PS2 Controller
+  --  0079:0006 DragonRise 'Generic USB Joystick' (most cheap PS2-style pads) (no DB layout -> HIDAPI driver or our generic fallback)
+  ok  0079:0011 DragonRise retro pad                                       
+       DB name: Retro Controller
+  ok  2563:0575 SHANWAN PS3/PC gamepad                                     
+       DB name: PS3 Controller
+  ok  2563:0523 SHANWAN USB gamepad                                        
+       DB name: USB Vibration Joystick
+  ok  0583:2060 iBuffalo / generic                                         
+       DB name: Retro Controller
+  ok  1345:1000 PS2 USB adapter (Sino Lite)                                
+       DB name: Genius Maxfire Grandias 12
+  ok  054c:0268 Sony DualShock 3 (+ clones that copy its ID)               
+       DB name: PS3 Controller
+  ok  054c:05c4 Sony DualShock 4                                           
+       DB name: PS4 Controller
+  ok  054c:0ce6 Sony DualSense                                             
+       DB name: PS5 Controller
+  ok  057e:2009 Nintendo Switch Pro                                        
+       DB name: Nintendo Switch Pro Controller
+  ok  046d:c216 Logitech F310 in D (DirectInput) mode                      
+       DB name: Logitech Dual Action
+  ok  2dc8:6001 8BitDo SN30 Pro (D-input)                                  
+       DB name: 8BitDo SN30 Pro
+  15 of 16 have a ready-made layout
+PASS  most known knock-off / PlayStation / Switch IDs have a ready-made layout
+
+== 2. TEEM-like pad with an UNKNOWN layout (12 buttons, 4 axes, 1 hat) ==
+PASS  virtual TEEM-like pad attached
+  [log] pads: 'TEEM USB Gamepad (virtual test)' had no known layout -> generic USB layout applied (12 buttons 4 axes 1 hats). Mapping: ff0063dc341200007856000000007600,Generic USB gamepad,a:b2,b:b1,x:b3,y:b0,leftx:a0,lefty:a1,leftshoulder:b4,rightshoulder:b5,lefttrigger:b6,righttrigger:b7,back:b8,start:b9,leftstick:b10,rightstick:b11,rightx:a2,righty:a3,dpup:h0.1,dpdown:h0.4,dpleft:h0.8,dpright:h0.2
+  [log] pads: generic controller connected -> slot 4: 'Generic USB gamepad' (generic, VID 1234 PID 5678, GUID ff0063dc341200007856000000007600, rumble no)
+PASS  unknown pad became a controller (generic USB layout applied)
+PASS  button 3 (cross) -> wButtons 0x1000 (want 0x1000)
+PASS  button 2 (circle) -> wButtons 0x2000 (want 0x2000)
+PASS  button 4 (square) -> wButtons 0x4000 (want 0x4000)
+PASS  button 1 (triangle) -> wButtons 0x8000 (want 0x8000)
+PASS  button 5 (L1) -> wButtons 0x0100 (want 0x0100)
+PASS  button 6 (R1) -> wButtons 0x0200 (want 0x0200)
+PASS  button 9 (SELECT) -> wButtons 0x0020 (want 0x0020)
+PASS  button 10 (START) -> wButtons 0x0010 (want 0x0010)
+PASS  button 11 (L3) -> wButtons 0x0040 (want 0x0040)
+PASS  button 12 (R3) -> wButtons 0x0080 (want 0x0080)
+PASS  L2 / R2 -> full LT / RT
+PASS  D-pad up -> DPAD_UP
+PASS  D-pad down-left -> DPAD_DOWN|DPAD_LEFT
+  sticks: LX 32767 LY 32767 RX -32768 RY -32768
+PASS  left stick right+up -> +LX +LY (XInput: up = +)
+PASS  right stick left+down -> -RX -RY
+PASS  all released -> neutral
+PASS  rumble on/off calls don't crash
+  [log] pads: generic controller 'Generic USB gamepad' disconnected
+PASS  unplugging the pad frees its slot
+
+== 3. PlayStation-style gamepad (virtual, standard layout) ==
+  [log] pads: generic controller connected -> slot 4: 'PS4-style (virtual test)' (PlayStation 4, VID 054C PID 05C4, GUID ff00fbdc4c050000c405000000007601, rumble no)
+PASS  PlayStation-style pad connected
+PASS  cross -> A
+PASS  touchpad click -> Back
+PASS  R2 analog full -> RT 255
+  [log] pads: generic controller 'PS4-style (virtual test)' disconnected
+
+== RESULT: 25 passed, 0 failed ==

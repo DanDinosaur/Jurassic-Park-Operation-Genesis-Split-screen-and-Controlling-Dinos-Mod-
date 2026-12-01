@@ -1,6 +1,96 @@
 // p2art.cpp - see p2art.h (JPOG73 rev b).
 #include <windows.h>
+#if defined(__has_include) && __has_include(<d3d8.h>)
 #include <d3d8.h>
+#else
+#include <unknwn.h>
+#ifndef MAKEFOURCC
+#define MAKEFOURCC(ch0, ch1, ch2, ch3) ((DWORD)(BYTE)(ch0) | ((DWORD)(BYTE)(ch1) << 8) | ((DWORD)(BYTE)(ch2) << 16) | ((DWORD)(BYTE)(ch3) << 24))
+#endif
+typedef DWORD D3DFORMAT;
+typedef DWORD D3DPOOL;
+typedef DWORD D3DPRIMITIVETYPE;
+typedef DWORD D3DRENDERSTATETYPE;
+typedef DWORD D3DTEXTURESTAGESTATETYPE;
+enum { D3DFMT_DXT5 = MAKEFOURCC('D','X','T','5'), D3DPOOL_MANAGED = 1, D3DPT_TRIANGLEFAN = 6 };
+enum {
+    D3DRS_ZENABLE = 7, D3DRS_FILLMODE = 8, D3DRS_ZWRITEENABLE = 14, D3DRS_ALPHATESTENABLE = 15,
+    D3DRS_SRCBLEND = 19, D3DRS_DESTBLEND = 20, D3DRS_CULLMODE = 22, D3DRS_ALPHABLENDENABLE = 27,
+    D3DRS_FOGENABLE = 28, D3DRS_STENCILENABLE = 52, D3DRS_LIGHTING = 137, D3DRS_COLORWRITEENABLE = 168
+};
+enum { D3DBLEND_SRCALPHA = 5, D3DBLEND_INVSRCALPHA = 6, D3DCULL_NONE = 1, D3DFILL_SOLID = 3 };
+enum {
+    D3DTSS_COLOROP = 1, D3DTSS_COLORARG1 = 2, D3DTSS_COLORARG2 = 3,
+    D3DTSS_ALPHAOP = 4, D3DTSS_ALPHAARG1 = 5, D3DTSS_ALPHAARG2 = 6,
+    D3DTSS_TEXCOORDINDEX = 11, D3DTSS_ADDRESSU = 13, D3DTSS_ADDRESSV = 14,
+    D3DTSS_MAGFILTER = 16, D3DTSS_MINFILTER = 17, D3DTSS_MIPFILTER = 18, D3DTSS_TEXTURETRANSFORMFLAGS = 24
+};
+enum { D3DTOP_DISABLE = 1, D3DTOP_MODULATE = 4, D3DTA_DIFFUSE = 0, D3DTA_TEXTURE = 2,
+       D3DTEXF_NONE = 0, D3DTEXF_LINEAR = 2, D3DTADDRESS_CLAMP = 3, D3DTTFF_DISABLE = 0 };
+enum { D3DFVF_XYZRHW = 0x004, D3DFVF_DIFFUSE = 0x040, D3DFVF_TEX1 = 0x100 };
+struct D3DLOCKED_RECT { INT Pitch; void* pBits; };
+struct IDirect3DBaseTexture8 : IUnknown {};
+struct IDirect3DTexture8 : IDirect3DBaseTexture8 {
+    HRESULT LockRect(UINT lvl, D3DLOCKED_RECT* lr, const RECT* rc, DWORD fl) {
+        using fn = HRESULT(__stdcall*)(void*, UINT, D3DLOCKED_RECT*, const RECT*, DWORD);
+        return reinterpret_cast<fn>((*reinterpret_cast<void***>(this))[16])(this, lvl, lr, rc, fl);
+    }
+    HRESULT UnlockRect(UINT lvl) {
+        using fn = HRESULT(__stdcall*)(void*, UINT);
+        return reinterpret_cast<fn>((*reinterpret_cast<void***>(this))[17])(this, lvl);
+    }
+};
+struct IDirect3DDevice8 : IUnknown {
+    HRESULT CreateTexture(UINT w, UINT h, UINT lvls, DWORD usage, D3DFORMAT fmt, D3DPOOL pool, IDirect3DTexture8** out) {
+        using fn = HRESULT(__stdcall*)(void*, UINT, UINT, UINT, DWORD, D3DFORMAT, D3DPOOL, IDirect3DTexture8**);
+        return reinterpret_cast<fn>((*reinterpret_cast<void***>(this))[20])(this, w, h, lvls, usage, fmt, pool, out);
+    }
+    HRESULT SetRenderState(D3DRENDERSTATETYPE s, DWORD v) {
+        using fn = HRESULT(__stdcall*)(void*, D3DRENDERSTATETYPE, DWORD);
+        return reinterpret_cast<fn>((*reinterpret_cast<void***>(this))[50])(this, s, v);
+    }
+    HRESULT GetRenderState(D3DRENDERSTATETYPE s, DWORD* v) {
+        using fn = HRESULT(__stdcall*)(void*, D3DRENDERSTATETYPE, DWORD*);
+        return reinterpret_cast<fn>((*reinterpret_cast<void***>(this))[51])(this, s, v);
+    }
+    HRESULT GetTexture(DWORD stage, IDirect3DBaseTexture8** out) {
+        using fn = HRESULT(__stdcall*)(void*, DWORD, IDirect3DBaseTexture8**);
+        return reinterpret_cast<fn>((*reinterpret_cast<void***>(this))[60])(this, stage, out);
+    }
+    HRESULT SetTexture(DWORD stage, IDirect3DBaseTexture8* tex) {
+        using fn = HRESULT(__stdcall*)(void*, DWORD, IDirect3DBaseTexture8*);
+        return reinterpret_cast<fn>((*reinterpret_cast<void***>(this))[61])(this, stage, tex);
+    }
+    HRESULT GetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE t, DWORD* v) {
+        using fn = HRESULT(__stdcall*)(void*, DWORD, D3DTEXTURESTAGESTATETYPE, DWORD*);
+        return reinterpret_cast<fn>((*reinterpret_cast<void***>(this))[62])(this, stage, t, v);
+    }
+    HRESULT SetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE t, DWORD v) {
+        using fn = HRESULT(__stdcall*)(void*, DWORD, D3DTEXTURESTAGESTATETYPE, DWORD);
+        return reinterpret_cast<fn>((*reinterpret_cast<void***>(this))[63])(this, stage, t, v);
+    }
+    HRESULT DrawPrimitiveUP(D3DPRIMITIVETYPE pt, UINT cnt, const void* data, UINT stride) {
+        using fn = HRESULT(__stdcall*)(void*, D3DPRIMITIVETYPE, UINT, const void*, UINT);
+        return reinterpret_cast<fn>((*reinterpret_cast<void***>(this))[72])(this, pt, cnt, data, stride);
+    }
+    HRESULT SetVertexShader(DWORD h) {
+        using fn = HRESULT(__stdcall*)(void*, DWORD);
+        return reinterpret_cast<fn>((*reinterpret_cast<void***>(this))[76])(this, h);
+    }
+    HRESULT GetVertexShader(DWORD* h) {
+        using fn = HRESULT(__stdcall*)(void*, DWORD*);
+        return reinterpret_cast<fn>((*reinterpret_cast<void***>(this))[77])(this, h);
+    }
+    HRESULT SetPixelShader(DWORD h) {
+        using fn = HRESULT(__stdcall*)(void*, DWORD);
+        return reinterpret_cast<fn>((*reinterpret_cast<void***>(this))[88])(this, h);
+    }
+    HRESULT GetPixelShader(DWORD* h) {
+        using fn = HRESULT(__stdcall*)(void*, DWORD*);
+        return reinterpret_cast<fn>((*reinterpret_cast<void***>(this))[89])(this, h);
+    }
+};
+#endif
 #include <cstdint>
 #include <cstdio>
 #include <cstring>

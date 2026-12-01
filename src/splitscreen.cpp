@@ -14,6 +14,12 @@
 // orientations get a correct FOV automatically.
 #include <windows.h>
 #include <cstdint>
+#ifdef _MSC_VER
+#include <intrin.h>
+#define MOD_RETADDR() _ReturnAddress()
+#else
+#define MOD_RETADDR() __builtin_return_address(0)
+#endif
 #include <cstring>
 #include <cmath>
 #include "splitscreen.h"
@@ -61,6 +67,7 @@ namespace {
     void* g_mainScene = nullptr;
     bool  g_active = false;
     bool  g_forced = false;      // F11 / ini manual on (testing without a 2nd pad)
+    bool  g_forcedOff = false;   // JPOG84: F8 toggles forced-off (normal vanilla full screen) <-> automatic split
     bool  g_vertical = false;
     float g_W = 0, g_H = 0;      // full-screen viewport size
     volatile LONG g_activePlayer = 0;      // who owns the game's cursor/camera/picking right now
@@ -72,7 +79,7 @@ namespace {
     unsigned g_frame = 0, g_parkFrame = 0;
     float g_ptrGround[3]{}; bool g_ptrGroundOk = false; unsigned g_ptrGroundFrame = ~0u;   // JPOG73: ground under player 2's pointer
     void* g_park = nullptr;
-    bool  g_prevF11 = false, g_prevF12 = false;
+    bool  g_prevF8 = false, g_prevF11 = false, g_prevF12 = false;
     unsigned g_renderLogs = 0;
     volatile LONG g_menuOpen = 0;   // a full-screen menu is open in the active player's half
     void* GuiScreen();
@@ -1661,7 +1668,7 @@ namespace {
         InterlockedIncrement(&g_unloads);
         // JPOG77: who unloads (owner JPOG76 16:33 = AGameState::OnRemoval 0053AEA1 via a safari window button)
         LOG("split: ARootTask::UnloadGameController called from %08lX (split %d, game states left %d)",
-            (unsigned long)(uintptr_t)__builtin_return_address(0), (int)g_active, *reinterpret_cast<int*>(game::At(0x0084E760)));
+            (unsigned long)(uintptr_t)MOD_RETADDR(), (int)g_active, *reinterpret_cast<int*>(game::At(0x0084E760)));
         GUARDED("ridehud unload", { ridehud::OnUnload(); });   // JPOG62
         if (config::Get().unloadSplitOff) {
             void* park = *reinterpret_cast<void**>(game::At(game::addr::AParkManager_m_pParkInfo));
@@ -1966,7 +1973,7 @@ void Tick(void* renderer, float dt) {
         // JPOG73 rev d (owner 15:12 "mouse still on screen when flying / shooting"): also hidden while a pad drives a vehicle
         // / mini game ([vehicle] hide_pointer).
         bool hide = c.hideCursor && input_map::ConsoleActive() && !gamectl::CursorFallback() &&
-                    ((!minipad::Active() && (g_active || g_pad2.Connected() || (padOn && !gamectl::ParkViewActive()))) || (minipad::Active() && c.vehicleHidePointer));
+                    ((!minipad::Active() && (g_active || (!g_forcedOff && g_pad2.Connected()) || (padOn && !gamectl::ParkViewActive()))) || (minipad::Active() && c.vehicleHidePointer));
         if (void* sc = GuiScreen()) {
             volatile uint8_t* vis = (uint8_t*)sc + 0x130;
             if (hide) {
@@ -2025,8 +2032,21 @@ void Tick(void* renderer, float dt) {
     const bool world = WorldReady();
 
     bool focused = GameFocused();
+    {   // JPOG84: F8 toggles forced-off (normal vanilla full screen) <-> automatic split
+        bool f8 = focused && (((GetAsyncKeyState(VK_F8) & 0x8000) != 0) || kbm::DiKeyDown(0x42));
+        if (f8 && !g_prevF8) {
+            g_forcedOff = !g_forcedOff;
+            if (g_forcedOff) g_forced = false;
+            LOG("F8: split screen %s", g_forcedOff ? "OFF (normal full screen)" : "ON (auto)");
+            if (g_forcedOff && g_active) Deactivate("F8 full screen");
+            gamectl::RequestHint(g_forcedOff ? L"Split-screen OFF - full screen (F8 = split-screen)"
+                                             : L"Split-screen ON (F8 = full screen)", 2.5f);
+        }
+        g_prevF8 = f8;
+    }
     if (KeyEdge(c.keyToggleCoop, g_prevF11, focused)) {
         g_forced = !g_forced;
+        if (g_forced) g_forcedOff = false;
         LOG("split: manual toggle -> %s", g_forced ? "forced on" : "auto");
         if (!g_forced && !(c.autoSplit && g_pad2.Connected())) Deactivate("manual off");
     }
@@ -2040,9 +2060,9 @@ void Tick(void* renderer, float dt) {
     bool pad2Stable = g_pad2.Connected() && (p2since == 0 || GetTickCount() - p2since > 2000);
     // JPOG58: after a park unload stay off until the park pointer changes / goes away or the world is gone.
     if (g_unloadBlock && (!park || park != g_unloadBlockPark || !world)) { g_unloadBlock = false; LOG("split: park unload finished - split-screen may start again"); }
-    bool want = parkReady && world && !g_unloadBlock && (g_forced || (c.autoSplit && pad2Stable));
+    bool want = !g_forcedOff && parkReady && world && !g_unloadBlock && (g_forced || (c.autoSplit && pad2Stable));
     if (want && !g_active) Activate();
-    else if (!want && g_active) Deactivate(g_unloadBlock ? "park unload" : !park ? "left park" : !world ? "park world gone (quit / loading)" : "player 2 controller gone");
+    else if (!want && g_active) Deactivate(g_forcedOff ? "F8 full screen" : g_unloadBlock ? "park unload" : !park ? "left park" : !world ? "park world gone (quit / loading)" : "player 2 controller gone");
 
     if (g_active) {
         if (dt <= 0 || dt > 0.25f) dt = 1.0f / 60.0f;

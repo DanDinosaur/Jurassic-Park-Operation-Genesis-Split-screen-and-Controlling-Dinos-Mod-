@@ -1,6 +1,7 @@
 // dinocontrol.cpp - see dinocontrol.h. Recreated for JPOG25 from the JPOG24 binary (source was lost);
 // logic, log lines, hints and ini keys match JPOG24.
 #include <windows.h>
+#include <mmsystem.h>
 #include <cmath>
 #include <cstring>
 #include <cstdio>
@@ -727,6 +728,18 @@ namespace {
             }
         });
         return buf;
+    }
+    // JPOG83: the owner's own call sounds - jurassic park\jpogmod\calls\<Species>.wav (after Y taps) / <Species>_hold.wav (Y hold)
+    bool CallWav(void* dino, bool hold) {
+        wchar_t sp[48]; SpeciesName(dino, sp, 48);
+        wchar_t dir[MAX_PATH]; GetModuleFileNameW(nullptr, dir, MAX_PATH);
+        if (wchar_t* b = wcsrchr(dir, L'\\')) b[1] = 0;
+        wchar_t f[MAX_PATH]; _snwprintf(f, MAX_PATH, L"%lsjpogmod\\calls\\%ls%ls.wav", dir, sp, hold ? L"_hold" : L"");
+        f[MAX_PATH - 1] = 0;
+        if (GetFileAttributesW(f) == INVALID_FILE_ATTRIBUTES) { static int s_n = 0; if (s_n < 6) { ++s_n; LOG("dino: no own call sound %ls", f); } return false; }
+        BOOL ok = PlaySoundW(f, nullptr, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+        LOG("dino: %ls call sound %ls -> %d", hold ? L"hold" : L"long", f, (int)ok);
+        return ok != FALSE;
     }
     void DamageHint(int p, void* attacker, void* victim, float dmg, bool given) {
         if (!config::Get().dinoDamageHints || p < 0 || p > 1) return;
@@ -2102,14 +2115,28 @@ namespace {
             // JPOG55 (backlog 20): tap Y = first call, hold Y (0.4 s) = second call (call_02 / call_f), for every species
             // that has them; a species with one call plays it either way.
             const PadButton sleepBtn = c.dinoLbTurn ? PAD_RS : PAD_LB;   // JPOG73: sleep = R3 (right stick click)
-            if (pad.Pressed(PAD_Y) && (s.act == 0 || s.act == 2)) s.yT = 0.0f;
+            // JPOG83 (owner 2026-11-27, like the ZT2 mod): Y can be spammed (a new press restarts the call while one plays);
+            // after the last TAP + 0.7 s without Y -> jurassic park\jpogmod\calls\<Species>.wav (the long call);
+            // HOLD -> <Species>_hold.wav as well as the game's second call. No file = vanilla only.
+            static DWORD s_tailAt[2] = { 0, 0 };
+            static bool s_tailOn[2] = { false, false };
+            if (pad.Pressed(PAD_Y)) { s_tailAt[p] = 0; if (s_tailOn[p]) { PlaySoundW(nullptr, nullptr, 0); s_tailOn[p] = false; } }   // JPOG83c: a new Y stops the long call
+            if (pad.Pressed(PAD_Y) && (s.act == 0 || s.act == 1 || s.act == 2)) s.yT = 0.0f;
             const bool yHold = s.yT >= 0.0f && pad.Down(PAD_Y) && (s.yT += dt) >= 0.4f;
             const bool yTap  = s.yT >= 0.0f && !pad.Down(PAD_Y);
             if (yHold || yTap) s.yT = -1.0f;
-            if ((yHold || yTap) && (s.act == 0 || s.act == 2)) {             // roar
+            // JPOG83b (owner: a little space between the first call and the long one): the long call waits until the roar
+            // anim is over (act 1 ends) + 0.25 s, and at least 0.7 s after the last tap
+            static DWORD s_roarEnd[2] = { 0, 0 };
+            if (s.act == 1) s_roarEnd[p] = 0; else if (!s_roarEnd[p]) s_roarEnd[p] = GetTickCount();
+            if (s_tailAt[p] && !pad.Down(PAD_Y) && (int)(GetTickCount() - s_tailAt[p]) >= 0 && s.act != 1 && s_roarEnd[p] &&
+                GetTickCount() - s_roarEnd[p] >= 250) { s_tailAt[p] = 0; s_tailOn[p] = CallWav(dino, false); }
+            if ((yHold || yTap) && (s.act == 0 || s.act == 1 || s.act == 2)) {             // roar
                 StopAction(p, dino, "roar");
                 StartAnimAction(p, dino, 1, yHold ? "call_02_lp|call_f|call_01_lp" : "call_01_lp|call_02_lp|call_f", false, 6.0f);
                 LOG("dino: P%d Y %s -> call", p + 1, yHold ? "held" : "tapped");
+                if (yTap) s_tailAt[p] = GetTickCount() + 700;
+                if (yHold) { s_tailAt[p] = 0; CallWav(dino, true); }
             } else if (pad.Pressed(PAD_X) && s.act == 2) {                      // eat off = swallow (JPOG37 owner bug 6)
                 if (Anim(dino, "idle_chew_lp", A_LOADED, false, false)) {
                     Anim(dino, s.anim, A_STATE_STOP, false, false);

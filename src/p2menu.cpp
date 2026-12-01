@@ -2,6 +2,12 @@
 #include <windows.h>
 #include <cmath>
 #include <cstdint>
+#ifdef _MSC_VER
+#include <intrin.h>
+#define MOD_FRAMEADDR() _AddressOfReturnAddress()
+#else
+#define MOD_FRAMEADDR() __builtin_frame_address(0)
+#endif
 #include <cstdio>
 #include <cstring>
 #include "p2menu.h"
@@ -409,7 +415,7 @@ namespace {
         if (g_cwfLogs < 20) {
             ++g_cwfLogs;
             uintptr_t ra[8]{}; int n = 0;
-            uintptr_t* sp = reinterpret_cast<uintptr_t*>(__builtin_frame_address(0));
+            uintptr_t* sp = reinterpret_cast<uintptr_t*>(MOD_FRAMEADDR());
             GUARDED("focus guard stack", {
                 for (int i = 0; i < 256 && n < 8; ++i) {
                     const uintptr_t v = sp[i];
@@ -490,7 +496,7 @@ namespace {
         if (!config::Get().popupCallerLog || !g_p2OpenT || GetTickCount() - g_p2OpenT > 3000 || g_popLogs >= 12 || g_p2Call) return;
         ++g_popLogs;
         uintptr_t ra[8]; int n = 0;
-        uintptr_t* sp = reinterpret_cast<uintptr_t*>(__builtin_frame_address(0));
+        uintptr_t* sp = reinterpret_cast<uintptr_t*>(MOD_FRAMEADDR());
         GUARDED("popup caller stack", {
             for (int i = 0; i < 256 && n < 8; ++i) {
                 const uintptr_t v = sp[i];

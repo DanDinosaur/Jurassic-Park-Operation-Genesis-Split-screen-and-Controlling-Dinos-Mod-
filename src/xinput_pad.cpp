@@ -3,6 +3,7 @@
 #include "xinput_pad.h"
 #include "log.h"
 #include "kbm.h"
+#include "sdl_pad.h"
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -82,7 +83,7 @@ namespace padslots {
         struct CS { CRITICAL_SECTION c; CS() { InitializeCriticalSection(&c); } } g_cs;   // ready before any thread runs
         volatile LONG g_slot[2] = {-1, -1};
         volatile LONG g_since[2] = {0, 0};
-        bool  g_conn[4]{};
+        bool  g_conn[kSlots]{};
         DWORD g_lastEmptyScan = 0;
         void Lock()   { EnterCriticalSection(&g_cs.c); }
         void Unlock() { LeaveCriticalSection(&g_cs.c); }
@@ -90,17 +91,34 @@ namespace padslots {
             LOG("pads: P1=slot %d  P2=slot %d  (%s)", (int)g_slot[0], (int)g_slot[1], why);
         }
     }
+    bool ReadSlot(int slot, XINPUT_STATE* st) {
+        if (slot < 0 || slot >= kSlots) return false;
+        if (slot < 4) return XInputGetState(slot, st) == ERROR_SUCCESS;
+        return sdlpad::GetState(slot - sdlpad::kFirstSlot, st);
+    }
+    void RumbleSlot(int slot, WORD low, WORD high) {
+        if (slot < 0 || slot >= kSlots) return;
+        if (slot < 4) { XINPUT_VIBRATION v{}; v.wLeftMotorSpeed = low; v.wRightMotorSpeed = high; XInputSetState(slot, &v); }
+        else sdlpad::Rumble(slot - sdlpad::kFirstSlot, low, high);
+    }
+    int RawCount() {
+        sdlpad::Update();
+        int n = 0;
+        for (int i = 0; i < kSlots; ++i) { XINPUT_STATE st{}; if (ReadSlot(i, &st)) ++n; }
+        return n;
+    }
     void Update() {
+        sdlpad::Update();   // JPOG85: PlayStation / Switch / generic USB pads -> slots 4..7
         Lock();
         DWORD now = GetTickCount();
         bool scanEmpty = now - g_lastEmptyScan >= 500;
         if (scanEmpty) g_lastEmptyScan = now;
-        WORD btn[4]{};
-        for (int i = 0; i < 4; ++i) {
+        WORD btn[kSlots]{};
+        for (int i = 0; i < kSlots; ++i) {
             bool assigned = (g_slot[0] == i || g_slot[1] == i);
-            if (!assigned && !scanEmpty && !g_conn[i]) continue;   // XInputGetState on an empty slot is slow
+            if (i < 4 && !assigned && !scanEmpty && !g_conn[i]) continue;   // XInputGetState on an empty slot is slow (slots 4+ are cached)
             XINPUT_STATE st{};
-            g_conn[i] = XInputGetState(i, &st) == ERROR_SUCCESS;
+            g_conn[i] = ReadSlot(i, &st);
             btn[i] = g_conn[i] ? st.Gamepad.wButtons : 0;
         }
         bool changed = false; const char* why = "";
@@ -118,9 +136,9 @@ namespace padslots {
         }
         // JPOG70: hold Back + Start 1 s = switch controls. On a player's pad -> that player uses keyboard + mouse;
         // on a free pad -> the keyboard player (player 1 first) takes this pad.
-        static DWORD s_comboT[4]{}; static bool s_comboFired[4]{};
+        static DWORD s_comboT[kSlots]{}; static bool s_comboFired[kSlots]{};
         const bool combo = kbm::PadCombo();
-        for (int i = 0; i < 4 && combo; ++i) {
+        for (int i = 0; i < kSlots && combo; ++i) {
             const bool both = g_conn[i] && (btn[i] & XINPUT_GAMEPAD_BACK) && (btn[i] & XINPUT_GAMEPAD_START);
             if (!both) { s_comboT[i] = 0; s_comboFired[i] = false; continue; }
             if (!s_comboT[i]) { s_comboT[i] = now ? now : 1; continue; }
@@ -139,7 +157,7 @@ namespace padslots {
         const bool padNow[2] = { !kbm::IsKbm(0), !kbm::IsKbm(1) };
         for (int p = 0; p < 2; ++p) {
             if (g_slot[p] >= 0 || !padNow[p]) continue;
-            for (int i = 0; i < 4; ++i)
+            for (int i = 0; i < kSlots; ++i)
                 if (g_conn[i] && g_slot[0] != i && g_slot[1] != i && !s_comboT[i]) {
                     g_slot[p] = i; g_since[p] = now ? now : 1; changed = true; why = p ? "pad joined as P2" : "pad joined as P1"; break;
                 }
@@ -187,7 +205,7 @@ bool XPad::Poll(float deadzone, float triggerThreshold) {
     m_kbm = false;
     const int slot = padslots::SlotOf(m_index);
     XINPUT_STATE st{};
-    if (slot < 0 || XInputGetState(slot, &st) != ERROR_SUCCESS) {
+    if (slot < 0 || !padslots::ReadSlot(slot, &st)) {
         m_connected = false;
         for (int i = 0; i < PAD_COUNT; ++i) m_down[i] = false;
         m_lx=m_ly=m_rx=m_ry=m_lt=m_rt=0;
@@ -232,9 +250,6 @@ bool XPad::Poll(float deadzone, float triggerThreshold) {
 
 void XPad::SetRumble(float low, float high) {
     if (!m_connected) return;
-    XINPUT_VIBRATION v{};
     auto clamp = [](float f){ return f<0?0.f:(f>1?1.f:f); };
-    v.wLeftMotorSpeed  = (WORD)(clamp(low)  * 65535.0f);
-    v.wRightMotorSpeed = (WORD)(clamp(high) * 65535.0f);
-    { int slot = padslots::SlotOf(m_index); if (slot >= 0) XInputSetState(slot, &v); }
+    padslots::RumbleSlot(padslots::SlotOf(m_index), (WORD)(clamp(low) * 65535.0f), (WORD)(clamp(high) * 65535.0f));
 }

@@ -2,6 +2,12 @@
 #include <windows.h>
 #include <cstdint>
 #include <cstring>
+#ifdef _MSC_VER
+#include <intrin.h>
+#define MOD_RETADDR() _ReturnAddress()
+#else
+#define MOD_RETADDR() __builtin_return_address(0)
+#endif
 #include "stateguard.h"
 #include "config.h"
 #include "game.h"
@@ -40,7 +46,7 @@ namespace {
     unsigned g_kept = 0;
 
     void __fastcall Hook_RemoveSelf(void* self, void* edx) {
-        const uintptr_t ret = (uintptr_t)__builtin_return_address(0);
+        const uintptr_t ret = (uintptr_t)MOD_RETADDR();
         if (config::Get().stateGuard && self) {
             bool isGame = false; int cnt = -1; void* vt = nullptr;
             GUARDED("stateguard check", {

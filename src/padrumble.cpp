@@ -92,8 +92,8 @@ void Tick() {
             v.wLeftMotorSpeed  = (WORD)(lvl * 65535.0f);          // big motor: the thump
             v.wRightMotorSpeed = (WORD)(lvl * 0.6f * 65535.0f);   // small motor: the buzz
         }
-        int slot = padslots::SlotOf(p);           // players follow connected pads, not fixed slots
-        if (slot >= 0) XInputSetState(slot, &v);
+        int slot = padslots::SlotOf(p);           // players follow connected pads, not fixed slots (JPOG85: any kind of pad)
+        if (slot >= 0) padslots::RumbleSlot(slot, v.wLeftMotorSpeed, v.wRightMotorSpeed);
     }
 }
 
